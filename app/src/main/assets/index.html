@@ -1,0 +1,640 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sky Tones</title>
+<meta name="claude:search" content="Sky Tones plays a tone for each navigation satellite overhead (GPS, NavIC, Galileo, GLONASS, BeiDou) on a round sky map. This page simulates the sky; the Android app version uses live signals. Start it, choose Sweep or Chorus, tap a satellite to hear it alone, mute a system, open Transcript to read the satellites' data messages in plain words, or see how Alerts lists strange signals. Also: satellite sonification, GNSS radar synth.">
+<style>
+@font-face { font-family: B612; font-weight: 400; src: url(b612-latin-400-normal.woff2) format("woff2"); }
+@font-face { font-family: B612; font-weight: 700; src: url(b612-latin-700-normal.woff2) format("woff2"); }
+:root {
+  --ground: #dde7ec; --dial: #eef4f6; --ink: #12243b; --soft: #4a5f76; --line: #a9bcc9;
+  --act: #12243b; --act-ink: #eef4f6;
+  --c1: #1f5fbf; --c3: #b3362b; --c6: #1b7f5c; --c5: #7a4bb0; --c7: #b85c00; --c0: #5d6f80;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --ground: #0b1727; --dial: #11223a; --ink: #e2ecf2; --soft: #9db1c3; --line: #34495f;
+    --act: #e2ecf2; --act-ink: #0b1727;
+    --c1: #7db2ff; --c3: #ff8f80; --c6: #62d3a4; --c5: #c5a2f5; --c7: #ffb057; --c0: #a9bac8;
+  }
+}
+:root[data-theme="dark"] {
+    --ground: #0b1727; --dial: #11223a; --ink: #e2ecf2; --soft: #9db1c3; --line: #34495f;
+    --act: #e2ecf2; --act-ink: #0b1727;
+    --c1: #7db2ff; --c3: #ff8f80; --c6: #62d3a4; --c5: #c5a2f5; --c7: #ffb057; --c0: #a9bac8;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; }
+body {
+  background: var(--ground); color: var(--ink); font: 400 15px/1.4 B612, system-ui, sans-serif;
+  display: flex; flex-direction: column; min-height: 100%; max-width: 520px; margin: 0 auto;
+  padding: 14px 16px 16px; gap: 12px; user-select: none; -webkit-user-select: none;
+}
+header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+h1 { font-size: 20px; line-height: 1.2; margin: 0; }
+#count:empty { display: none; }
+#count { color: var(--soft); font-size: 13px; margin-top: -6px; font-variant-numeric: tabular-nums; }
+#banner { background: var(--dial); border: 1px solid var(--line); border-radius: 6px; padding: 9px 12px; font-size: 14px; }
+#banner[hidden] { display: none; }
+#banner button { font: inherit; font-weight: 700; color: inherit; background: none; border: 0; padding: 8px 0; margin-right: 18px; text-decoration: underline; text-underline-offset: 3px; }
+#dialbox { flex: 1 1 auto; min-height: 210px; display: flex; align-items: center; justify-content: center; position: relative; }
+canvas { display: block; touch-action: manipulation; }
+#legend { display: flex; flex-wrap: wrap; gap: 6px; }
+#legend button {
+  font: inherit; font-size: 13px; color: var(--ink); background: var(--dial); border: 1px solid var(--line);
+  border-radius: 6px; min-height: 40px; padding: 4px 10px; display: flex; align-items: center; gap: 7px; font-variant-numeric: tabular-nums;
+}
+#legend button[aria-pressed="false"] { opacity: .5; text-decoration: line-through; }
+#info { min-height: 84px; }
+#info h2 { font-size: 16px; margin: 0 0 4px; }
+#info p { margin: 0; color: var(--soft); font-size: 14px; }
+#info dl { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 0; }
+#info dt { color: var(--soft); font-size: 12px; }
+#info dd { margin: 0; font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+#controls { display: flex; gap: 10px; }
+#controls button { font: inherit; min-height: 52px; border-radius: 6px; border: 1px solid var(--act); color: var(--ink); background: none; }
+#go { flex: 1.3; background: var(--act) !important; color: var(--act-ink) !important; font-weight: 700 !important; font-size: 17px !important; }
+#modes { flex: 1.5; display: flex; }
+#views { display: flex; }
+#modes button { flex: 1; padding: 0 4px; }
+#views button { font: inherit; font-size: 14px; min-height: 44px; padding: 0 9px; border: 1px solid var(--act); color: var(--ink); background: none; }
+#views button:not(:last-child) { border-right: 0; }
+#modes button:first-child, #views button:first-child { border-radius: 6px 0 0 6px; border-right: 0; }
+#modes button:last-child, #views button:last-child { border-radius: 0 6px 6px 0; }
+#modes button[aria-pressed="true"], #views button[aria-pressed="true"] { background: var(--dial); font-weight: 700; box-shadow: inset 0 -3px 0 var(--act); }
+#log, #alerts { display: none; flex: 1; min-height: 0; flex-direction: column; gap: 8px; }
+body.log, body.alerts { height: 100%; }
+body.log #log, body.alerts #alerts { display: flex; }
+:is(body.log, body.alerts) :is(#dialbox, #info, #legend) { display: none; }
+#loghead, #alerthead { font-size: 14px; color: var(--soft); }
+#log button, #alerts button { font: inherit; font-weight: 700; color: var(--ink); background: none; border: 0; padding: 8px 0; min-height: 40px; }
+#loghead button, #alerthead button { text-decoration: underline; text-underline-offset: 3px; margin-right: 18px; }
+.lines { flex: 1; min-height: 0; overflow-y: auto; background: var(--dial); border: 1px solid var(--line); border-radius: 6px; padding: 0 12px; user-select: text; -webkit-user-select: text; }
+.lines article { padding: 4px 0 12px; border-bottom: 1px solid var(--line); }
+.lines article:last-child { border: 0; }
+.lines article > div { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; color: var(--soft); font-variant-numeric: tabular-nums; }
+.lines article button { display: flex; align-items: center; gap: 7px; font-size: 14px; }
+.lines p { margin: 0; }
+.lines code { display: block; font: 12px/1.45 ui-monospace, monospace; color: var(--soft); overflow-wrap: anywhere; margin-top: 5px; }
+button:focus-visible { outline: 3px solid var(--c1); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<header><h1>Sky Tones</h1>
+  <div id="views"><button data-view="map" aria-pressed="true">Map</button><button data-view="log" aria-pressed="false">Transcript</button><button data-view="alerts" aria-pressed="false">Alerts</button></div>
+</header>
+<div id="count"></div>
+<div id="banner" role="status" hidden></div>
+<div id="dialbox"><canvas id="dial" role="img" aria-label="Map of the satellites above you"></canvas></div>
+<div id="info"></div>
+<section id="log" aria-label="Transcript"><div id="loghead"></div><div id="lines" class="lines" tabindex="0"></div></section>
+<section id="alerts" aria-label="Strange signals"><div id="alerthead"></div><div id="alertlines" class="lines" tabindex="0"></div></section>
+<div id="legend" aria-label="Satellite systems. Tap to mute."></div>
+<div id="controls">
+  <button id="go">Start listening</button>
+  <div id="modes">
+    <button data-mode="sweep" aria-pressed="true">Sweep</button>
+    <button data-mode="chorus" aria-pressed="false">Chorus</button>
+  </div>
+</div>
+
+<script>
+"use strict";
+/* ---------- satellite systems (ids match Android's GnssStatus constants) ---------- */
+const SYS = {
+  1: { name: "GPS",     from: "USA",    shape: "circle",   harm: [1, .25] },
+  7: { name: "NavIC",   from: "India",  shape: "star",     harm: [1, .5, 0, .35] },
+  6: { name: "Galileo", from: "Europe", shape: "triangle", harm: [1, 0, .3] },
+  3: { name: "GLONASS", from: "Russia", shape: "square",   harm: [1, 0, .15, 0, .1] },
+  5: { name: "BeiDou",  from: "China",  shape: "diamond",  harm: [1, .1, .25, .1] },
+  0: { name: "Other",   from: "",       shape: "circle",   harm: [1] }          // SBAS, QZSS, unknown
+};
+const ORDER = [1, 7, 6, 3, 5, 0];
+const sysOf = s => SYS[s.c] ? s.c : 0;
+const C = 299792458, rad = Math.PI / 180;
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const median = a => { const b = [...a].sort((x, y) => x - y), n = b.length; return n ? (b[(n - 1) >> 1] + b[n >> 1]) / 2 : 0; };
+
+/* ---------- real readings -> motion, pitch, loudness ---------- */
+// rr is the raw pseudorange rate (m/s, + = moving away). It also contains the phone's own clock error,
+// which is the same for every satellite. Use the reported clock drift; if that is missing or leaves
+// impossible speeds, remove the shared part by subtracting the median.
+function motion(sats, drift) {
+  const r = sats.filter(s => s.rr != null);
+  if (r.length === 0) return sats.forEach(s => { s.v = null; });
+  const med = median(r.map(s => s.rr));
+  let off = med, approx = true;
+  if (drift != null && Math.abs(med - drift) < 600) { off = drift; approx = false; }
+  for (const s of sats) {
+    const v = s.rr == null ? null : s.rr - off;
+    s.v = v != null && Math.abs(v) < 1500 && (!approx || r.length >= 4) ? v : null;
+    s.approx = approx;
+  }
+}
+const PENTA = [0, 3, 5, 7, 10];
+// Approaching satellites sound higher, receding ones lower. Without motion data, height in the sky sets pitch.
+const lift = s => s.v != null ? clamp(-s.v / 900, -1, 1) : clamp(s.el / 45 - 1, -1, 1);
+const midiOf = s => { const i = Math.round((lift(s) + 1) / 2 * 14); return 48 + 12 * Math.floor(i / 5) + PENTA[i % 5]; };
+const hz = m => 440 * 2 ** ((m - 69) / 12);
+const freqOf = (s, exact) => exact ? 440 * 2 ** (lift(s) * 1.25) : hz(midiOf(s));
+const loud = s => clamp((s.cn - 12) / 33, .04, 1) ** 1.6;
+
+/* ---------- navigation messages: bits -> plain words ----------
+   Layouts: GPS IS-GPS-200 (LNAV), NavIC SPS ICD, Galileo OS SIS ICD (I/NAV), GLONASS ICD L1, BeiDou B1I (D1).
+   Android packs 30-bit words into 4 bytes with two empty bits in front of each word. */
+const toBits = hex => hex.match(/../g).map(h => parseInt(h, 16).toString(2).padStart(8, "0")).join("");
+const words30 = b => b.match(/.{32}/g)?.map(w => w.slice(2)).join("") || "";
+const U = (b, i, n) => parseInt(b.slice(i, i + n), 2);                               // unsigned field, i counts from 0
+const S = (b, i, n) => { const v = U(b, i, n); return b[i] === "1" ? v - 2 ** n : v; };  // signed field
+let leap = 18;                                     // GPS time minus UTC; refreshed from the satellites themselves
+const WEEK = 604800, DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], two = n => String(n).padStart(2, "0");
+const clockText = t => { t = ((t % WEEK) + WEEK) % WEEK; return `${DAYS[Math.floor(t / 86400)]} ${two(Math.floor(t / 3600) % 24)}:${two(Math.floor(t / 60) % 60)}:${two(Math.floor(t % 60))} UTC`; };
+const offBy = sec => Math.abs(sec) < 5e-8 ? "exactly on time" : `${(Math.abs(sec) * 1e6).toFixed(1)} microseconds ${sec > 0 ? "fast" : "slow"}`;
+function dateText(week, tow) {                     // the broadcast week wraps every 1024 weeks: take the one nearest today
+  const now = (Date.now() / 1000 - 315964800) / WEEK; week += 1024 * Math.round((now - week) / 1024);
+  return new Date((315964800 + week * WEEK + tow - leap) * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+}
+const orbit = (A, e) => `My orbit is about ${(Math.round((A - 6371e3) / 1e4) * 10).toLocaleString("en-IN")} km up, ${e < .003 ? "almost a perfect circle" : "slightly oval"}.`;
+
+function readGPS(b, me) {
+  if (U(b, 0, 8) !== 0x8b) return null;
+  const tow = U(b, 30, 17) * 6, sub = U(b, 49, 3), page = U(b, 62, 6), out = { utc: clockText(tow - 6 - leap) };
+  if (sub === 1) out.text = `Today is ${dateText(U(b, 60, 10), tow)}. My clock is ${offBy(S(b, 270, 22) * 2 ** -31)}. ${U(b, 76, 6) === 0 ? "Status: healthy." : "Status: unhealthy, not safe to use."}`;
+  else if (sub === 2) out.text = orbit((parseInt(b.slice(226, 234) + b.slice(240, 264), 2) * 2 ** -19) ** 2, parseInt(b.slice(166, 174) + b.slice(180, 204), 2) * 2 ** -33);
+  else if (sub === 3) out.text = `My path is tilted ${(S(b.slice(136, 144) + b.slice(150, 174), 0, 32) * 2 ** -31 * 180).toFixed(1)}° to the equator.`;
+  else if (page >= 1 && page <= 32) out.text = page === me ? "Here's my own entry in the satellite timetable." : `Timetable for GPS ${page}: ${U(b, 136, 8) === 0 ? "working normally" : "not healthy"}. Its path helps your phone find it faster.`;
+  else if (sub === 4 && page === 56) { leap = S(b, 240, 8); out.text = `Clocks on Earth are ${leap} seconds behind GPS time. Here are today's corrections for the upper atmosphere.`; }
+  else if (sub === 4 && page === 55) {
+    const chars = b.slice(68, 84) + [90, 120, 150, 180, 210, 240].map(i => b.slice(i, i + 24)).join("") + b.slice(270, 286);
+    const t = chars.match(/.{8}/g).map(c => String.fromCharCode(parseInt(c, 2))).join("").replace(/[^\x20-\x7e]/g, " ").trim();
+    out.text = t ? `Text from the operators: "${t}"` : "The text message slot is empty.";
+  } else out.text = "System page with nothing for listeners.";
+  return out;
+}
+function readNavIC(raw, sub) {                     // 292 bits, packed either straight or in 30-bit words
+  const b = [raw, words30(raw)].find(x => x.length >= 292 && U(x, 0, 8) === 0x8b && U(x, 27, 2) === sub - 1);
+  if (!b) return null;
+  const tow = U(b, 8, 17) * 12, out = { utc: clockText(tow - 12 - leap) };
+  if (sub === 1) out.text = `Today is ${dateText(U(b, 30, 10) + 1024, tow)}. My clock is ${offBy(S(b, 40, 22) * 2 ** -31)}. ${U(b, 154, 1) === 0 ? "Status: healthy." : "Status: unhealthy, not safe to use."}`;
+  else if (sub === 2) out.text = orbit((U(b, 110, 32) * 2 ** -19) ** 2, U(b, 78, 32) * 2 ** -33);
+  else out.text = "Extra page: corrections or timetable data for the NavIC system.";
+  return out;
+}
+function readGalileo(b) {
+  if (b[0] !== "0") return null;                   // must start with the even half of the page
+  const k = U(b, 2, 6), out = {};
+  if (k >= 1 && k <= 4) out.text = ["Part of my exact orbit.", "Part of my exact orbit.", "Orbit corrections and how accurate I am.", "My clock corrections."][k - 1];
+  else if (k === 5) { out.utc = clockText(U(b, 87, 20) - leap); out.text = `Today is ${dateText(U(b, 75, 12) + 1024, U(b, 87, 20))}. Here's the state of the upper atmosphere.`; }
+  else if (k === 6) out.text = "How to turn Galileo time into clock time.";
+  else if (k >= 7 && k <= 10) out.text = "Timetable for the other Galileo satellites.";
+  else out.text = "Filler page with nothing for listeners.";
+  return out;
+}
+function readGlonass(b) {
+  const n = U(b, 1, 4);
+  if (n === 1) { const h = U(b, 9, 5), m = U(b, 14, 6); return h > 23 || m > 59 ? null : { text: `This frame began at ${two(h)}:${two(m)}:${b[20] === "1" ? "30" : "00"} Moscow time. Here's part of my position.` }; }
+  return n >= 2 && n <= 15 ? { text: n <= 4 ? "Part of my position, speed and clock." : n === 5 ? "Today's date and the system clock correction." : "Timetable for the other GLONASS satellites." } : null;
+}
+function readBeiDou(b, type) {
+  if (U(b, 0, 11) !== 0x712) return null;
+  const f = U(b, 15, 3), sow = parseInt(b.slice(18, 26) + b.slice(30, 42), 2);
+  return { utc: clockText(sow + 14 - leap), text: type === 1282 ? "Fast data from a high-altitude BeiDou satellite." : f === 1 ? "My health, clock and atmosphere corrections." : f <= 3 ? "Part of my exact orbit." : "Timetable for the other BeiDou satellites." };
+}
+function translate(m) {                            // m: {type, id, sub, st, data}
+  const raw = toBits(m.data);
+  switch (m.type) {
+    case 257: case 1025: return readGPS(words30(raw), m.id);
+    case 1793: return readNavIC(raw, m.sub);
+    case 1537: return m.st ? readGalileo(raw) : null;
+    case 769: return m.st ? readGlonass(raw) : null;
+    case 1281: case 1282: return readBeiDou(words30(raw), m.type);
+  }
+  return null;
+}
+
+/* ---------- sound ---------- */
+const audio = {
+  ctx: null, voices: new Map(), waves: {},
+  on() {
+    if (!this.ctx) {
+      const x = this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const comp = x.createDynamicsCompressor();
+      this.out = x.createGain(); this.out.gain.value = 0;
+      this.out.connect(comp).connect(x.destination);
+      const len = x.sampleRate * 2.5, ir = x.createBuffer(2, len, x.sampleRate);
+      for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 3; }
+      const rev = x.createConvolver(); rev.buffer = ir;
+      this.wet = x.createGain(); this.wet.gain.value = .3;
+      this.wet.connect(rev).connect(this.out);
+      for (const k in SYS) {
+        const h = SYS[k].harm;
+        this.waves[k] = x.createPeriodicWave(new Float32Array(h.length + 1), new Float32Array([0, ...h]));
+      }
+    }
+    this.ctx.resume();
+    this.out.gain.setTargetAtTime(.8, this.ctx.currentTime, .1);
+  },
+  off() {
+    if (!this.ctx) return;
+    this.hold([]);
+    this.out.gain.setTargetAtTime(0, this.ctx.currentTime, .08);
+  },
+  voice(s, pan) {
+    const x = this.ctx, o = x.createOscillator(), g = x.createGain(), p = x.createStereoPanner();
+    o.setPeriodicWave(this.waves[sysOf(s)]); g.gain.value = 0; p.pan.value = pan;
+    o.connect(g).connect(p); p.connect(this.out); p.connect(this.wet);
+    return { o, g, p };
+  },
+  ping(s, pan) {
+    const t = this.ctx.currentTime, n = this.voice(s, pan);
+    n.o.frequency.value = freqOf(s);
+    n.g.gain.setValueAtTime(0, t);
+    n.g.gain.linearRampToValueAtTime(.38 * loud(s), t + .012);
+    n.g.gain.exponentialRampToValueAtTime(.0004, t + 1.8);
+    n.o.start(t); n.o.stop(t + 1.85);
+    n.o.onended = () => n.p.disconnect();
+  },
+  // Play a message's real bits on a satellite's own tone: 1 = up a minor third, 0 = normal, at the speed it was sent.
+  warble(key, bits, seconds) {
+    const n = this.voices.get(key); if (!n) return;
+    const t = this.ctx.currentTime + .05, d = seconds / bits.length, p = n.o.detune;
+    p.cancelScheduledValues(t);
+    for (let i = 0; i < bits.length; i++) if (bits[i] !== bits[i - 1]) p.setValueAtTime(bits[i] === "1" ? 300 : 0, t + i * d);
+    p.setValueAtTime(0, t + seconds);
+  },
+  // Sustained tones for exactly these satellites; anything else fades out.
+  hold(list, exact) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime, want = new Set(list.map(s => s.key));
+    for (const [k, n] of this.voices) if (!want.has(k)) {
+      n.g.gain.setTargetAtTime(0, t, .15); n.o.stop(t + 1.2); n.o.onended = () => n.p.disconnect(); this.voices.delete(k);
+    }
+    for (const s of list) {
+      let n = this.voices.get(s.key);
+      if (!n) { n = this.voice(s, panOf(s)); n.o.frequency.value = freqOf(s, exact); n.o.start(); this.voices.set(s.key, n); }
+      n.o.frequency.setTargetAtTime(freqOf(s, exact), t, .3);
+      n.g.gain.setTargetAtTime(.5 * loud(s) / Math.sqrt(list.length), t, .4);
+      n.p.pan.setTargetAtTime(panOf(s), t, .1);
+    }
+  }
+};
+
+/* ---------- state ---------- */
+const $ = id => document.getElementById(id);
+const st = { on: false, demo: false, mode: "sweep", sats: [], heading: 0, shown: 0, sel: null, muted: new Set(), angle: 0, view: "map", heard: false, fresh: false, silent: false, startedAt: 0, note: null };
+const native = window.Native || null;
+const panOf = s => clamp(Math.sin((s.az - st.shown) * rad) * Math.cos(s.el * rad), -1, 1);
+const audible = () => st.sats.filter(s => s.placed && s.cn > 0 && !st.muted.has(sysOf(s)));
+const selected = () => st.sats.find(s => s.key === st.sel);
+
+function refreshSound() {
+  if (!st.on) return;
+  const sel = selected();
+  if (sel) audio.hold(sel.cn > 0 ? [sel] : [], true);
+  else if (st.mode === "chorus") audio.hold(audible().sort((a, b) => b.cn - a.cn).slice(0, 10));
+  else audio.hold([]);
+}
+
+/* ---------- entry points called by the Android side ---------- */
+window.onSky = m => {
+  if (!st.on || st.demo && !m.demo) return;
+  for (const s of m.sats) { s.key = s.c + "-" + s.id; s.placed = s.az !== 0 || s.el !== 0; }
+  motion(m.sats, m.drift);
+  st.sats = m.sats;
+  if (m.sats.some(s => s.cn > 0)) st.note = null;
+  watch(m.sats);
+  refreshSound(); draw(); paint();
+};
+window.onMsg = m => {
+  if (!st.on || st.demo && !m.demo) return;
+  const c = m.type >> 8, key = c + "-" + m.id, raw = toBits(m.data), t = translate(m);
+  st.heard = true;
+  note({ key, c, id: m.id, slot: key + "/" + m.type + "/" + m.sub + "/" + m.msg, utc: t?.utc, text: t?.text || "Message received, but this kind isn't translated yet.", raw: m.data });
+  if (key === st.sel) audio.warble(key, m.data.length === 80 && c !== 7 ? words30(raw) : raw, { 1: 6, 4: 6, 5: 6, 7: 12 }[c] || 2);
+};
+window.onAttach = () => { if (!st.on || st.demo) { if (st.demo) stop(); start(false); } };   // reopened while the service was still watching
+window.onDetach = () => { if (st.on && !st.demo) { st.note = null; stop(); } };
+window.onSilent = v => { st.silent = v; paint(); };
+window.onAlert = () => { if (st.view === "alerts") paintAlerts(); else { st.fresh = true; paintTabs(); } };
+window.onHeading = d => { st.heading = d; };
+window.onState = k => {          // "searching" | "denied" | "off" | "paused"
+  if (k === "paused") return audio.off();
+  if (k === "resumed") { if (st.on) { audio.on(); refreshSound(); } return; }
+  st.note = k;
+  if (k === "denied" || k === "off" || k === "stopped") stop();
+  paint();
+};
+
+/* ---------- transcript ---------- */
+const log = [], lastText = new Map(), seenAt = new Map();
+let logDirty = false;
+function note(e) {
+  e.at = new Date(); e.repeat = !!e.slot && lastText.get(e.slot) === e.text;   // satellites repeat themselves: hide repeats in the full list
+  if (e.slot) lastText.set(e.slot, e.text);
+  log.unshift(e); if (log.length > 1500) log.pop();
+  logDirty = true;
+}
+const nameOf = e => `${SYS[sysOf(e)].name} ${e.id}`;
+const POINTS = ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"];
+const motionWords = s => s.v == null ? "" : Math.abs(s.v) < 20 ? ", almost still" : `, ${s.v < 0 ? "coming closer" : "moving away"} at ${Math.round(Math.abs(s.v) / 10) * 10} m/s`;
+// Changes worth a line, taken from the once-a-second readings.
+function watch(sats) {
+  const say = (s, text) => note({ key: s.key, c: s.c, id: s.id, text });
+  for (const s of sats) {
+    const p = seenAt.get(s.key);
+    if (s.cn > 0 && (!p || p.lost)) { say(s, `${p ? "Heard again" : "First heard"}: ${s.cn.toFixed(0)} dB-Hz${s.placed ? `, ${Math.round(s.el)}° up in the ${POINTS[Math.round(s.az / 45) % 8]}` : ""}${motionWords(s)}.`); seenAt.set(s.key, { cn: s.cn, v: s.v, gone: 0 }); continue; }
+    if (!p || p.lost || !(s.cn > 0)) continue;
+    p.gone = 0;
+    if (Math.abs(s.cn - p.cn) >= 6) { say(s, `Signal ${s.cn > p.cn ? "stronger" : "weaker"}: ${p.cn.toFixed(0)} to ${s.cn.toFixed(0)} dB-Hz.`); p.cn = s.cn; }
+    if (s.v != null) { if (p.v < -15 && s.v > 15) { say(s, "Has passed its closest point and is now moving away."); p.v = s.v; } else if (p.v == null || Math.abs(s.v) > 15) p.v = s.v; }
+  }
+  const now = new Set(sats.filter(s => s.cn > 0).map(s => s.key));
+  for (const [k, p] of seenAt) if (!p.lost && !now.has(k) && ++p.gone >= 10) { p.lost = true; const [c, id] = k.split("-"); note({ key: k, c: +c, id: +id, text: "Signal lost." }); }
+}
+const esc = t => t.replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
+const shownLines = () => log.filter(e => st.sel ? e.key === st.sel : !e.repeat);
+const localTime = d => `${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}`;
+let headHTML = "";
+function paintLog(force) {
+  if (st.view !== "log" || !(force || logDirty)) return; logDirty = false;
+  const list = shownLines().slice(0, 150), box = $("lines"), old = box.scrollHeight, top = box.scrollTop;
+  const sel = st.sel && `${SYS[sysOf({ c: +st.sel.split("-")[0] })].name} ${st.sel.split("-")[1]}`;
+  const h = `${sel ? `Only ${sel}, with the raw data it sent.` : st.heard ? "Messages from the satellites, translated, plus changes in their signals." : st.on && performance.now() - st.startedAt > 60000 ? "Your phone hasn't passed on any satellite messages. Few Android phones do. These lines come from its signal readings." : "Signal readings appear first. Messages take up to a minute, if your phone passes them on."}<br>${sel ? '<button data-act="all">Show all</button>' : ""}${log.length ? `<button data-act="share">${native ? "Share transcript" : "Copy transcript"}</button>` : ""}`;
+  if (h !== headHTML) $("loghead").innerHTML = headHTML = h;
+  box.innerHTML = list.map(e => `<article><div><button data-key="${e.key}">${icon(sysOf(e))}${nameOf(e)}</button><span>${e.utc ? `sent ${e.utc}` : e.raw ? "message" : `reading ${localTime(e.at)}`}</span></div><p>${esc(e.text)}</p>${sel && e.raw ? `<code>${e.raw}</code>` : ""}</article>`).join("") || `<article><p style="padding-top:8px">${st.on ? "Listening…" : "Press Start to begin a transcript."}</p></article>`;
+  if (top > 8 && !force) box.scrollTop = top + box.scrollHeight - old;           // keep your place while reading
+}
+window.showView = v => {
+  st.view = v; if (v === "alerts") st.fresh = false;
+  document.body.className = v;
+  paintTabs(); layout(); paint(); paintLog(true); if (v === "alerts") paintAlerts();
+};
+const paintTabs = () => { for (const b of $("views").children) { b.setAttribute("aria-pressed", b.dataset.view === st.view); if (b.dataset.view === "alerts") b.textContent = st.fresh ? "Alerts •" : "Alerts"; } };
+$("views").onclick = e => { if (e.target.dataset.view) showView(e.target.dataset.view); };
+
+/* ---------- strange signals: found and saved by the Android service, listed here ---------- */
+const demoAlerts = [];
+const alertsNow = () => native ? JSON.parse(native.alerts()) : demoAlerts;
+function paintAlerts() {
+  const list = alertsNow();
+  $("alerthead").innerHTML = `${native ? "Watches for signals real satellites couldn't send, and for interference. It keeps watching after you leave, until you press Stop." : "The Android app watches for strange signals, saves them and notifies you. This page can only show a sample."}<br><button data-act="test">${native ? "Send a test alert" : "Add a sample"}</button>${list.length ? '<button data-act="share">Share</button><button data-act="clear">Clear list</button>' : ""}`;
+  $("alertlines").innerHTML = list.map(a => `<article><div><button style="cursor:default" tabindex="-1">${esc(a.title)}</button><span>${new Date(a.at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</span></div><p>${esc(a.text)}</p></article>`).join("") || '<article><p style="padding-top:8px">Nothing strange so far.</p></article>';
+}
+let clearArmed = 0;
+$("alerts").onclick = async e => {
+  const b = e.target.closest("button"), a = b && b.dataset.act; if (!a) return;
+  if (a === "test") { if (native) native.testAlert(); else { demoAlerts.unshift({ at: Date.now(), title: "Sample: signal far too strong", text: "GPS 5 measured 61 dB-Hz. Real satellites normally stay under about 55, so the source may be a transmitter on the ground nearby." }); paintAlerts(); } }
+  if (a === "clear") {
+    if (Date.now() - clearArmed > 4000) { clearArmed = Date.now(); b.textContent = "Tap again to clear"; return; }
+    clearArmed = 0; if (native) native.clearAlerts(); else demoAlerts.length = 0; paintAlerts();
+  }
+  if (a === "share") {
+    const t = "Sky Tones strange signals\n\n" + alertsNow().map(x => `${new Date(x.at).toLocaleString("en-GB")}  ${x.title}\n${x.text}`).join("\n\n");
+    if (native) native.share(t); else try { await navigator.clipboard.writeText(t); b.textContent = "Copied"; } catch { b.textContent = "Couldn't copy"; }
+  }
+};
+$("log").onclick = async e => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.key || b.dataset.act === "all") { st.sel = b.dataset.key && b.dataset.key !== st.sel ? b.dataset.key : null; refreshSound(); $("lines").scrollTop = 0; paintLog(true); }
+  if (b.dataset.act === "share") {
+    const t = `Sky Tones transcript${st.demo ? " (simulated sky)" : ""}\n\n` + shownLines().reverse().map(e => `${localTime(e.at)}  ${nameOf(e)}  ${e.utc ? `[sent ${e.utc}] ` : ""}${e.text}${st.sel && e.raw ? `\n          ${e.raw}` : ""}`).join("\n");
+    if (native) native.share(t); else try { await navigator.clipboard.writeText(t); b.textContent = "Copied"; } catch { b.textContent = "Couldn't copy"; }
+  }
+};
+
+/* ---------- start and stop ---------- */
+function start(demo) {
+  st.on = true; st.demo = demo; st.sats = []; st.sel = null; st.startedAt = performance.now(); st.note = "searching"; st.heard = false;
+  log.length = 0; lastText.clear(); seenAt.clear(); logDirty = true;
+  audio.on();
+  if (demo) { if (native) native.stop(); demoSky.run(); } else native.start();
+  paint();
+}
+function stop() {
+  st.on = false; st.sats = []; st.sel = null; demoSky.halt(); audio.off(); draw();
+  if (native) native.stop();
+  paint();
+}
+$("go").onclick = () => { if (st.on) { st.note = null; stop(); } else start(!native); };
+$("modes").onclick = e => {
+  const m = e.target.dataset.mode; if (!m) return;
+  st.mode = m; st.sel = null;
+  for (const b of $("modes").children) b.setAttribute("aria-pressed", b.dataset.mode === m);
+  refreshSound(); paint();
+};
+$("legend").onclick = e => {
+  const b = e.target.closest("button"); if (!b) return;
+  const k = +b.dataset.k; st.muted.has(k) ? st.muted.delete(k) : st.muted.add(k);
+  refreshSound(); paint();
+};
+$("banner").onclick = e => {
+  const a = e.target.dataset.act;
+  if (a === "demo") { if (st.on) stop(); start(true); }
+  if (a === "live") { stop(); start(false); }
+  if (a === "settings") native.openSettings(st.note);
+};
+
+/* ---------- words ---------- */
+const NOTES = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"];
+let legendHTML = "", infoHTML = "", bannerHTML = "";
+function paint() {
+  const seen = st.sats.filter(s => s.cn > 0);
+  $("count").textContent = seen.length ? `${seen.length} heard, ${seen.filter(s => s.fix).length} fixing your position` : "";
+  $("go").textContent = st.on ? "Stop" : native ? "Start listening" : "Start simulation";
+
+  let b = "";
+  const waited = st.on && performance.now() - st.startedAt > 20000;
+  if (st.note === "denied") b = `Sky Tones needs precise location to read satellite signals. It never leaves your phone.<br><button data-act="settings">Open settings</button><button data-act="demo">Try a simulated sky</button>`;
+  else if (st.silent && (st.on && st.note !== "searching" && !st.demo || st.view === "alerts")) b = `Notifications are off, so alerts are saved but won't reach you.<br><button data-act="settings">Turn on notifications</button>`;
+  else if (st.note === "off") b = `Location is turned off, so the phone isn't receiving satellites.<br><button data-act="settings">Turn on location</button>`;
+  else if (st.on && st.demo) b = `Simulated sky, not live signals.${native ? `<br><button data-act="live">Listen live</button>` : ""}`;
+  else if (st.note === "searching") b = waited ? `No satellites yet. Go outside or stand by a window.<br><button data-act="demo">Try a simulated sky</button>` : "Looking for satellites…";
+  else if (!native && !st.on) b = "Preview: the installed Android app uses live satellites. This one simulates them.";
+  if (b !== bannerHTML) { $("banner").innerHTML = bannerHTML = b; $("banner").hidden = !b; layout(); }
+
+  const l = ORDER.filter(k => seen.some(s => sysOf(s) === k) || st.muted.has(k)).map(k =>
+    `<button data-k="${k}" aria-pressed="${!st.muted.has(k)}">${icon(k)}${SYS[k].name} ${seen.filter(s => sysOf(s) === k).length}</button>`).join("");
+  if (l !== legendHTML) { $("legend").innerHTML = legendHTML = l; layout(); }
+
+  const s = selected();
+  let h;
+  if (s) {
+    const y = SYS[sysOf(s)], v = s.v == null ? null : Math.round(Math.abs(s.v) / 10) * 10, m = Math.round(69 + 12 * lift(s) * 1.25);
+    h = `<h2>${y.name} ${s.id}${y.from ? `, ${y.from}` : ""}: ${Math.round(s.el)}° up, ${POINTS[Math.round(s.az / 45) % 8]}</h2><dl>
+      <div><dt>Signal</dt><dd>${s.cn > 0 ? s.cn.toFixed(0) + " dB-Hz" : "Lost"}</dd></div>
+      <div><dt>${v == null ? "Motion" : v < 20 ? "Motion" : s.v < 0 ? "Coming closer" : "Moving away"}</dt><dd>${v == null ? "Not reported" : v < 20 ? "Almost still" : (s.approx ? "~" : "") + v + " m/s"}</dd></div>
+      <div><dt>Tone</dt><dd>Near ${NOTES[m % 12]}${Math.floor(m / 12) - 1}</dd></div></dl>`;
+  } else if (seen.length) {
+    const nov = seen.every(x => x.v == null);
+    h = `<p>Louder means a stronger signal. ${nov ? "This phone doesn't report satellite motion, so higher in the sky means higher pitch." : "Higher pitch means it's coming closer, lower means moving away."} Tap a satellite to hear it alone.</p>`;
+  } else h = `<p>Each satellite above you gets its own tone, made from its live signal strength and movement. Best outdoors with headphones. ${native ? "It keeps watching for strange signals after you leave, until you press Stop." : ""}</p>`;
+  if (s) { const e = log.find(x => x.key === s.key && x.raw); if (e) h += `<p style="margin-top:8px">“${esc(e.text)}”</p>`; }
+  paintLog();
+  if (h !== infoHTML) $("info").innerHTML = infoHTML = h;
+}
+function icon(k) {
+  const p = { circle: '<circle cx="7" cy="7" r="5"/>', square: '<path d="M2.5 2.5h9v9h-9z"/>', triangle: '<path d="M7 1.5l6 10.5H1z"/>', diamond: '<path d="M7 .8L13.2 7 7 13.2.8 7z"/>', star: '<path d="M7 0l2 4.9 5 .4-3.8 3.4 1.2 5.1L7 11l-4.4 2.8 1.2-5.1L0 5.3l5-.4z"/>' }[SYS[k].shape];
+  return `<svg width="14" height="14" aria-hidden="true" style="fill:var(--c${k})">${p}</svg>`;
+}
+
+/* ---------- sky dial ---------- */
+const cv = $("dial"), g = cv.getContext("2d");
+let R = 100, W = 0, ink = {};
+const flash = new Map();
+function layout() {
+  const box = $("dialbox"); cv.style.width = cv.style.height = "0px";
+  W = Math.floor(Math.min(box.clientWidth, box.clientHeight));
+  const d = window.devicePixelRatio || 1;
+  cv.width = cv.height = W * d; cv.style.width = cv.style.height = W + "px";
+  g.setTransform(d, 0, 0, d, 0, 0); R = W / 2 - 20;
+  const css = getComputedStyle(document.documentElement);
+  for (const k of ["dial", "ink", "soft", "line", "c0", "c1", "c3", "c5", "c6", "c7"]) ink[k] = css.getPropertyValue("--" + k).trim();
+  draw();
+}
+const spot = (az, el) => { const a = (az - st.shown) * rad, r = R * (90 - clamp(el, 0, 90)) / 90; return [W / 2 + r * Math.sin(a), W / 2 - r * Math.cos(a)]; };
+function mark(shape, x, y, r) {
+  g.beginPath();
+  if (shape === "circle") g.arc(x, y, r, 0, 7);
+  else {
+    const n = { square: 4, diamond: 4, triangle: 3, star: 10 }[shape], turn = shape === "square" ? Math.PI / 4 : 0;
+    for (let i = 0; i < n; i++) {
+      const q = shape === "star" ? (i % 2 ? r * .55 : r * 1.35) : r * 1.2, a = turn + i * 2 * Math.PI / n;
+      g.lineTo(x + q * Math.sin(a), y - q * Math.cos(a));
+    }
+    g.closePath();
+  }
+}
+function draw() {
+  if (!W) return;
+  const m = W / 2; g.clearRect(0, 0, W, W);
+  g.fillStyle = ink.dial; g.beginPath(); g.arc(m, m, R, 0, 7); g.fill();
+  g.strokeStyle = ink.line; g.lineWidth = 1;
+  for (const e of [0, 30, 60]) { g.beginPath(); g.arc(m, m, R * (90 - e) / 90, 0, 7); g.stroke(); }
+  for (let a = 0; a < 360; a += 10) {
+    const big = a % 90 === 0, t = (a - st.shown) * rad, q = R - (big ? 12 : a % 30 ? 4 : 7);
+    g.beginPath(); g.moveTo(m + R * Math.sin(t), m - R * Math.cos(t)); g.lineTo(m + q * Math.sin(t), m - q * Math.cos(t)); g.stroke();
+  }
+  g.textAlign = "center"; g.textBaseline = "middle";
+  [["N", 0], ["E", 90], ["S", 180], ["W", 270]].forEach(([c, a]) => {
+    const t = (a - st.shown) * rad; g.font = `${c === "N" ? 700 : 400} 14px B612, sans-serif`; g.fillStyle = c === "N" ? ink.ink : ink.soft;
+    g.fillText(c, m + (R + 11) * Math.sin(t), m - (R + 11) * Math.cos(t));
+  });
+  const sel = selected();
+  if (st.on && st.mode === "sweep" && !sel && st.sats.length) {
+    const t = (st.angle - st.shown) * rad; g.strokeStyle = ink.ink; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(m, m); g.lineTo(m + R * Math.sin(t), m - R * Math.cos(t)); g.stroke();
+  }
+  const now = performance.now();
+  for (const s of st.sats) {
+    if (!s.placed) continue;
+    const k = sysOf(s), [x, y] = spot(s.az, s.el), r = 4 + 5 * loud(s), col = ink["c" + k];
+    g.globalAlpha = st.muted.has(k) || (sel && sel !== s) ? .3 : 1;
+    const age = (now - (flash.get(s.key) || -1e9)) / 900;
+    if (age < 1) { g.strokeStyle = col; g.lineWidth = 2 * (1 - age); g.beginPath(); g.arc(x, y, r + 22 * age, 0, 7); g.stroke(); }
+    mark(SYS[k].shape, x, y, r);
+    if (s.cn > 0) { g.fillStyle = col; g.fill(); } else { g.strokeStyle = col; g.lineWidth = 1.5; g.stroke(); }
+    if (sel === s) { g.strokeStyle = ink.ink; g.lineWidth = 2; g.beginPath(); g.arc(x, y, r + 7, 0, 7); g.stroke(); }
+  }
+  g.globalAlpha = 1;
+}
+cv.onclick = e => {
+  const b = cv.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top;
+  let best = null, d = 28;
+  for (const s of st.sats) if (s.placed) { const [a, c] = spot(s.az, s.el), q = Math.hypot(a - x, c - y); if (q < d) { d = q; best = s; } }
+  st.sel = best && best.key !== st.sel ? best.key : null;
+  refreshSound(); draw(); paint();
+};
+
+/* ---------- animation: one sweep round the sky every 9 seconds ---------- */
+let last = 0, lastPan = 0;
+function tick(t) {
+  const dt = Math.min(.1, (t - last) / 1000); last = t;
+  const turn = ((st.heading - st.shown + 540) % 360) - 180, moved = Math.abs(turn) > .3;
+  if (moved) st.shown = (st.shown + turn * Math.min(1, dt * 6) + 360) % 360;
+  if (st.on) {
+    if (st.mode === "sweep" && !selected()) {
+      const a = st.angle, b = a + dt * 40;
+      for (const s of audible()) if (((s.az - a) % 360 + 360) % 360 < b - a) { audio.ping(s, panOf(s)); flash.set(s.key, t); }
+      st.angle = b % 360;
+    } else if (moved && t - lastPan > 120) { lastPan = t; refreshSound(); }
+  }
+  if (st.on || moved) draw();
+  requestAnimationFrame(tick);
+}
+
+/* ---------- simulated sky: simple circular orbits seen from central India ---------- */
+const demoSky = {
+  timer: 0, orbits: null,
+  build() {
+    const o = [], add = (c, a, inc, planes, per, f) => { let id = 1; for (let p = 0; p < planes; p++) for (let i = 0; i < per; i++) o.push({ c, id: id++, a, inc, node: p * 360 / planes, u: i * 360 / per + p * f }); };
+    add(1, 26560e3, 55, 6, 5, 17); add(3, 25508e3, 64.8, 3, 8, 15); add(6, 29600e3, 56, 3, 8, 15); add(5, 27906e3, 55, 3, 8, 25);
+    const geo = (c, id, lon, inc, u) => o.push({ c, id, a: 42164e3, inc, node: lon - u, u });
+    geo(7, 3, 83, 2, 0); geo(7, 7, 131.5, 2, 0); geo(7, 2, 55, 29, 80); geo(7, 9, 55, 29, 250); geo(7, 4, 111.75, 29, 140); geo(5, 59, 140, 1, 0); geo(5, 60, 80, 1, 0); geo(0, 128, 83, 0, 0);
+    return o;
+  },
+  at(o, t) {
+    const E = 7.2921159e-5, u = o.u * rad + Math.sqrt(3.986004418e14 / o.a ** 3) * t, n = o.node * rad - E * t, i = o.inc * rad;
+    const x = o.a * (Math.cos(u) * Math.cos(n) - Math.sin(u) * Math.cos(i) * Math.sin(n)), y = o.a * (Math.cos(u) * Math.sin(n) + Math.sin(u) * Math.cos(i) * Math.cos(n)), z = o.a * Math.sin(u) * Math.sin(i);
+    const la = 21 * rad, lo = 78 * rad, e = 6371e3, dx = x - e * Math.cos(la) * Math.cos(lo), dy = y - e * Math.cos(la) * Math.sin(lo), dz = z - e * Math.sin(la);
+    const east = -Math.sin(lo) * dx + Math.cos(lo) * dy, north = -Math.sin(la) * Math.cos(lo) * dx - Math.sin(la) * Math.sin(lo) * dy + Math.cos(la) * dz, up = Math.cos(la) * Math.cos(lo) * dx + Math.cos(la) * Math.sin(lo) * dy + Math.sin(la) * dz, d = Math.hypot(dx, dy, dz);
+    return { az: (Math.atan2(east, north) / rad + 360) % 360, el: Math.asin(up / d) / rad, d };
+  },
+  sky(t) {
+    this.orbits ||= this.build();
+    const drift = 87.5, sats = [];
+    this.orbits.forEach((o, i) => {
+      const p = this.at(o, t); if (p.el < 5) return;
+      const cn = clamp(24 + 20 * Math.sin(p.el * rad) + 3 * Math.sin(t / 40 + i * 2.4) + 4 * Math.sin(i * 7.1), 12, 48);
+      sats.push({ c: o.c, id: o.id, az: p.az, el: p.el, cn, fix: cn > 28, rr: this.at(o, t + .5).d - this.at(o, t - .5).d + drift });
+    });
+    return { demo: true, drift, sats };
+  },
+  // Builds real-format messages so the same decoder is exercised: GPS subframes 1-5 and NavIC subframes 1-2.
+  packet(o, t) {
+    const now = Date.now() / 1000 - 315964800 + leap, tow = now % WEEK, week = Math.floor(now / WEEK), n = o.c === 7 ? 292 : 300, b = Array(n).fill("0");
+    const put = (i, len, v) => { v = Math.round(v); if (v < 0) v += 2 ** len; [...v.toString(2).padStart(len, "0").slice(-len)].forEach((x, k) => b[i + k] = x); };
+    const split = (v, i, j) => { v = Math.round(v); put(i, 8, Math.floor(v / 2 ** 24)); put(j, 24, v % 2 ** 24); };
+    const step = Math.floor(t / 6) + o.id, rootA = Math.sqrt(o.a) * 2 ** 19, bias = Math.sin(o.id * 9.7) * 3e-4 * 2 ** 31;
+    put(0, 8, 0x8b);
+    if (o.c === 7) {
+      const sub = step % 2 + 1; put(8, 17, Math.floor(tow / 12) + 1); put(27, 2, sub - 1);
+      if (sub === 1) { put(30, 10, week % 1024); put(40, 22, bias); } else { put(78, 32, .002 * 2 ** 33); put(110, 32, rootA); }
+      return { type: 1793, sub, msg: -1, bits: b.join("").padEnd(296, "0") };
+    }
+    const sub = step % 5 + 1; put(30, 17, Math.floor(tow / 6) + 1); put(49, 3, sub); if (sub > 3) put(60, 2, 1);
+    let msg = -1;
+    if (sub === 1) { put(60, 10, week % 1024); put(270, 22, bias); }
+    if (sub === 2) { split(.008 * 2 ** 33, 166, 180); split(rootA, 226, 240); }
+    if (sub === 3) split(o.inc / 180 * 2 ** 31, 136, 150);
+    if (sub === 4) {
+      msg = step % 2 ? 18 : 17; put(62, 6, msg === 18 ? 56 : 55);
+      if (msg === 18) put(240, 8, leap);
+      else [..."SIMULATED TEXT MESSAGE"].forEach((ch, k) => put(k < 2 ? 68 + 8 * k : k < 20 ? 90 + 30 * Math.floor((k - 2) / 3) + 8 * ((k - 2) % 3) : 270 + 8 * (k - 20), 8, ch.charCodeAt(0)));
+    }
+    if (sub === 5) { msg = step % 24 + 1; put(62, 6, msg); }
+    return { type: 257, sub, msg, bits: b.join("").match(/.{30}/g).map(w => "00" + w).join("") };
+  },
+  talk(t) {
+    const near = st.sats.filter(s => (s.c === 1 || s.c === 7) && s.cn > 28);
+    for (const s of near) {
+      const o = this.orbits.find(q => q.c === s.c && q.id === s.id);
+      if (Math.floor(t) % (s.c === 7 ? 12 : 6) !== o.id % 6) continue;
+      const p = this.packet(o, t);
+      window.onMsg({ demo: true, type: p.type, id: o.id, sub: p.sub, msg: p.msg, st: 1, data: p.bits.match(/.{8}/g).map(x => parseInt(x, 2).toString(16).padStart(2, "0")).join("") });
+    }
+  },
+  run() { const t0 = performance.now(), f = () => { const t = (performance.now() - t0) / 1000 + 4000; window.onSky(this.sky(t)); this.talk(t); }; f(); this.timer = setInterval(f, 1000); },
+  halt() { clearInterval(this.timer); }
+};
+
+window.addEventListener("resize", layout);
+new MutationObserver(layout).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", layout);
+document.addEventListener("visibilitychange", () => { if (!native) window.onState(document.hidden ? "paused" : "resumed"); });
+setInterval(() => { if (st.on && st.note === "searching") paint(); }, 1000);
+paint(); layout(); document.fonts.ready.then(layout); requestAnimationFrame(tick);
+</script>
+</body>
+</html>
