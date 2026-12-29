@@ -24,6 +24,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.os.SystemClock;
 
 import java.text.SimpleDateFormat;
@@ -47,7 +48,7 @@ public class SkyService extends Service implements LocationListener {
         void call(String js);
     }
 
-    static final String STOP = "stop", TEST = "test", OPEN_ALERTS = "alerts";
+    static final String STOP = "stop", RECORD = "record", OPEN_ALERTS = "alerts", OPEN_PICTURE = "picture";
     private static final String CH_WATCH = "watch", CH_ALERTS = "alerts";
 
     static Screen screen;
@@ -57,6 +58,7 @@ public class SkyService extends Service implements LocationListener {
     private final Watcher watcher = new Watcher();
     private LocationManager location;
     private boolean listening;
+    private PowerManager.WakeLock awake;    // held only while recording a sky picture
 
     /** Newest raw readings: satellite key -> {distance change in m/s, signal strength}. */
     private final Map<Integer, double[]> rates = new HashMap<>();
@@ -88,11 +90,19 @@ public class SkyService extends Service implements LocationListener {
             stopSelf();
             return START_NOT_STICKY;
         }
+        if (intent != null && RECORD.equals(intent.getAction())) {
+            Recorder.start(this, SystemClock.elapsedRealtime());
+            if (awake == null) {
+                awake = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "SkyTones:picture");
+                awake.acquire(Recorder.LONGEST + 60_000);
+            }
+        }
+        boolean picture = Recorder.live();
         Notification n = new Notification.Builder(this, CH_WATCH)
                 .setSmallIcon(R.drawable.ic_stat)
-                .setContentTitle("Watching satellite signals")
-                .setContentText("You'll be told if something looks strange.")
-                .setContentIntent(open(this, null))
+                .setContentTitle(picture ? "Drawing your sky picture" : "Watching satellite signals")
+                .setContentText(picture ? "Leave the phone where it is. Press Stop when you're done." : "You'll be told if something looks strange.")
+                .setContentIntent(open(this, picture ? OPEN_PICTURE : null))
                 .setOngoing(true)
                 .addAction(new Notification.Action.Builder(null, "Stop", PendingIntent.getService(this, 1,
                         new Intent(this, SkyService.class).setAction(STOP), PendingIntent.FLAG_IMMUTABLE)).build())
@@ -127,6 +137,8 @@ public class SkyService extends Service implements LocationListener {
     @Override
     public void onDestroy() {
         running = false;
+        Recorder.finish(this);
+        if (awake != null && awake.isHeld()) awake.release();
         if (listening) {
             listening = false;
             location.removeUpdates(this);
@@ -220,6 +232,11 @@ public class SkyService extends Service implements LocationListener {
             if (screen != null) tell("onSky(" + json(sats, d) + ")");
             remember(now, sats, g);
             for (Watcher.Alert a : watcher.check(now, sats, d, g)) report(a);
+            if (Recorder.add(now, sats)) {
+                tell("onState('stopped')");
+                alert(SkyService.this, "Your sky picture is ready", "Ten hours recorded. Tap to see it.", OPEN_PICTURE);
+                stopSelf();
+            }
         }
     };
 
@@ -258,7 +275,7 @@ public class SkyService extends Service implements LocationListener {
 
     private void report(Watcher.Alert a) {
         AlertStore.save(this, a, String.join("", history));
-        alert(this, a.title, a.text);
+        alert(this, a.title, a.text, OPEN_ALERTS);
         tell("onAlert()");
     }
 
@@ -283,7 +300,7 @@ public class SkyService extends Service implements LocationListener {
     @Override
     public void onProviderDisabled(String provider) {
         if (screen != null) tell("onState('off')");
-        else alert(this, "Sky Tones stopped watching", "Location was turned off. Open the app to start again.");
+        else alert(this, "Sky Tones stopped watching", "Location was turned off. Open the app to start again.", null);
         stopSelf();
     }
 
@@ -295,7 +312,7 @@ public class SkyService extends Service implements LocationListener {
         m.createNotificationChannel(new NotificationChannel(CH_ALERTS, "Strange signals", NotificationManager.IMPORTANCE_HIGH));
     }
 
-    static void alert(Context c, String title, String text) {
+    static void alert(Context c, String title, String text, String view) {
         channels(c);
         c.getSystemService(NotificationManager.class).notify((int) (System.currentTimeMillis() / 100 % 1_000_000) + 10,
                 new Notification.Builder(c, CH_ALERTS)
@@ -303,7 +320,7 @@ public class SkyService extends Service implements LocationListener {
                         .setContentTitle(title)
                         .setContentText(text)
                         .setStyle(new Notification.BigTextStyle().bigText(text))
-                        .setContentIntent(open(c, OPEN_ALERTS))
+                        .setContentIntent(open(c, view))
                         .setAutoCancel(true)
                         .build());
     }
@@ -311,6 +328,7 @@ public class SkyService extends Service implements LocationListener {
     private static PendingIntent open(Context c, String view) {
         Intent i = new Intent(c, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         if (view != null) i.setAction(view);
-        return PendingIntent.getActivity(c, view == null ? 2 : 3, i, PendingIntent.FLAG_IMMUTABLE);
+        return PendingIntent.getActivity(c, view == null ? 2 : view.equals(OPEN_ALERTS) ? 3 : 4, i,
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 }

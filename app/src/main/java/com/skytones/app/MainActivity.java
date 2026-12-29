@@ -19,6 +19,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.provider.Settings;
+import android.util.Base64;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceRequest;
@@ -41,7 +42,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     private final Handler main = new Handler(Looper.getMainLooper());
     private WebView web;
     private SensorManager sensors;
-    private boolean pageReady, asking;
+    private boolean pageReady, asking, recordNext;
     private String openView;    // set when a notification opened the app
     private long lastHeadingMs;
 
@@ -83,7 +84,41 @@ public class MainActivity extends Activity implements SensorEventListener {
     private class Bridge {
         @JavascriptInterface
         public void start() {
-            main.post(() -> begin(true));
+            main.post(() -> {
+                recordNext = false;
+                begin(true);
+            });
+        }
+
+        /** Starts the overnight recording. stop() ends it. */
+        @JavascriptInterface
+        public void record() {
+            main.post(() -> {
+                recordNext = true;
+                begin(true);
+            });
+        }
+
+        @JavascriptInterface
+        public String pictures() {
+            return Recorder.list(MainActivity.this);
+        }
+
+        @JavascriptInterface
+        public String pictureData(String at) {
+            return Recorder.data(MainActivity.this, at);
+        }
+
+        @JavascriptInterface
+        public void deletePicture(String at) {
+            Recorder.delete(MainActivity.this, at);
+        }
+
+        /** @param png a data: address from the page's canvas */
+        @JavascriptInterface
+        public boolean savePicture(String png) {
+            return AlertStore.toDownloads(MainActivity.this, "sky-picture-" + System.currentTimeMillis() + ".png", "image/png",
+                    Base64.decode(png.substring(png.indexOf(',') + 1), Base64.DEFAULT));
         }
 
         @JavascriptInterface
@@ -111,7 +146,7 @@ public class MainActivity extends Activity implements SensorEventListener {
                 Watcher.Alert a = new Watcher.Alert("test", "Test alert",
                         "This is only a test. A real strange signal is saved and shown the same way.");
                 AlertStore.save(MainActivity.this, a, "(none: this is a test)\n");
-                SkyService.alert(MainActivity.this, a.title, a.text);
+                SkyService.alert(MainActivity.this, a.title, a.text, SkyService.OPEN_ALERTS);
                 js("onAlert()");
             });
         }
@@ -162,8 +197,8 @@ public class MainActivity extends Activity implements SensorEventListener {
             js("onState('off')");
             return;
         }
-        startForegroundService(new Intent(this, SkyService.class));
-        keepAwake(true);
+        startForegroundService(new Intent(this, SkyService.class).setAction(recordNext ? SkyService.RECORD : null));
+        keepAwake(!recordNext);     // the screen may sleep while a picture is recorded
     }
 
     @Override
@@ -187,13 +222,14 @@ public class MainActivity extends Activity implements SensorEventListener {
         if (!pageReady) return;
         if (SkyService.running) {
             js("onAttach()");
-            keepAwake(true);
+            keepAwake(!Recorder.live());
         } else if (!asking) {
             js("onDetach()");       // stopped from the notification
             keepAwake(false);
         }
         js("onSilent(" + (Build.VERSION.SDK_INT >= 33 && !granted(Manifest.permission.POST_NOTIFICATIONS)) + ")");
         if (SkyService.OPEN_ALERTS.equals(openView)) js("showView('alerts')");
+        if (SkyService.OPEN_PICTURE.equals(openView)) js("showView('picture')");
         openView = null;
     }
 

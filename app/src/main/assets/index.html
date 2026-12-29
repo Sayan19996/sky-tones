@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sky Tones</title>
-<meta name="claude:search" content="Sky Tones plays a tone for each navigation satellite overhead (GPS, NavIC, Galileo, GLONASS, BeiDou) on a round sky map. This page simulates the sky; the Android app version uses live signals. Start it, choose Sweep or Chorus, tap a satellite to hear it alone, mute a system, open Transcript to read the satellites' data messages in plain words, or see how Alerts lists strange signals. Also: satellite sonification, GNSS radar synth.">
+<meta name="claude:search" content="Sky Tones plays a tone for each navigation satellite overhead (GPS, NavIC, Galileo, GLONASS, BeiDou) on a round sky map. This page simulates the sky; the Android app version uses live signals. Start it, choose Sweep or Chorus, tap a satellite to hear it alone, mute a system, open Transcript to read the satellites' data messages in plain words, see how Alerts lists strange signals, or open Picture for a skyline drawn from a simulated night of signals. Also: satellite sonification, GNSS radar synth.">
 <style>
 @font-face { font-family: B612; font-weight: 400; src: url(b612-latin-400-normal.woff2) format("woff2"); }
 @font-face { font-family: B612; font-weight: 700; src: url(b612-latin-700-normal.woff2) format("woff2"); }
@@ -35,7 +35,7 @@ body {
 header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 h1 { font-size: 20px; line-height: 1.2; margin: 0; }
 #count:empty { display: none; }
-#count { color: var(--soft); font-size: 13px; margin-top: -6px; font-variant-numeric: tabular-nums; }
+#count { color: var(--soft); font-size: 13px; text-align: right; font-variant-numeric: tabular-nums; }
 #banner { background: var(--dial); border: 1px solid var(--line); border-radius: 6px; padding: 9px 12px; font-size: 14px; }
 #banner[hidden] { display: none; }
 #banner button { font: inherit; font-weight: 700; color: inherit; background: none; border: 0; padding: 8px 0; margin-right: 18px; text-decoration: underline; text-underline-offset: 3px; }
@@ -59,18 +59,22 @@ canvas { display: block; touch-action: manipulation; }
 #modes { flex: 1.5; display: flex; }
 #views { display: flex; }
 #modes button { flex: 1; padding: 0 4px; }
-#views button { font: inherit; font-size: 14px; min-height: 44px; padding: 0 9px; border: 1px solid var(--act); color: var(--ink); background: none; }
+#views button { flex: 1; font: inherit; font-size: 14px; min-height: 44px; padding: 0 4px; border: 1px solid var(--act); color: var(--ink); background: none; }
 #views button:not(:last-child) { border-right: 0; }
 #modes button:first-child, #views button:first-child { border-radius: 6px 0 0 6px; border-right: 0; }
 #modes button:last-child, #views button:last-child { border-radius: 0 6px 6px 0; }
 #modes button[aria-pressed="true"], #views button[aria-pressed="true"] { background: var(--dial); font-weight: 700; box-shadow: inset 0 -3px 0 var(--act); }
-#log, #alerts { display: none; flex: 1; min-height: 0; flex-direction: column; gap: 8px; }
+#log, #alerts, #picture { display: none; flex: 1; min-height: 0; flex-direction: column; gap: 8px; }
 body.log, body.alerts { height: 100%; }
+body.picture #picture { display: flex; justify-content: flex-start; }
+#pic { width: 100%; border-radius: 6px; }
+#piclist { display: flex; flex-wrap: wrap; gap: 4px 18px; }
+#piclist button[aria-pressed="true"] { text-decoration: none; }
 body.log #log, body.alerts #alerts { display: flex; }
-:is(body.log, body.alerts) :is(#dialbox, #info, #legend) { display: none; }
-#loghead, #alerthead { font-size: 14px; color: var(--soft); }
-#log button, #alerts button { font: inherit; font-weight: 700; color: var(--ink); background: none; border: 0; padding: 8px 0; min-height: 40px; }
-#loghead button, #alerthead button { text-decoration: underline; text-underline-offset: 3px; margin-right: 18px; }
+.sub :is(#dialbox, #info, #legend) { display: none; }
+#loghead, #alerthead, #pichead, #picinfo { font-size: 14px; color: var(--soft); }
+#log button, #alerts button, #picture button { font: inherit; font-weight: 700; color: var(--ink); background: none; border: 0; padding: 8px 0; min-height: 40px; }
+#loghead button, #alerthead button, #picture button { text-decoration: underline; text-underline-offset: 3px; margin-right: 18px; }
 .lines { flex: 1; min-height: 0; overflow-y: auto; background: var(--dial); border: 1px solid var(--line); border-radius: 6px; padding: 0 12px; user-select: text; -webkit-user-select: text; }
 .lines article { padding: 4px 0 12px; border-bottom: 1px solid var(--line); }
 .lines article:last-child { border: 0; }
@@ -82,14 +86,13 @@ button:focus-visible { outline: 3px solid var(--c1); outline-offset: 2px; }
 </style>
 </head>
 <body>
-<header><h1>Sky Tones</h1>
-  <div id="views"><button data-view="map" aria-pressed="true">Map</button><button data-view="log" aria-pressed="false">Transcript</button><button data-view="alerts" aria-pressed="false">Alerts</button></div>
-</header>
-<div id="count"></div>
+<header><h1>Sky Tones</h1><div id="count"></div></header>
+<div id="views"><button data-view="map" aria-pressed="true">Map</button><button data-view="log" aria-pressed="false">Transcript</button><button data-view="alerts" aria-pressed="false">Alerts</button><button data-view="picture" aria-pressed="false">Picture</button></div>
 <div id="banner" role="status" hidden></div>
 <div id="dialbox"><canvas id="dial" role="img" aria-label="Map of the satellites above you"></canvas></div>
 <div id="info"></div>
 <section id="log" aria-label="Transcript"><div id="loghead"></div><div id="lines" class="lines" tabindex="0"></div></section>
+<section id="picture" aria-label="Sky picture"><div id="pichead"></div><canvas id="pic" role="img" aria-label="Picture of your surroundings drawn from satellite signals"></canvas><div id="picinfo"></div><div id="piclist"></div></section>
 <section id="alerts" aria-label="Strange signals"><div id="alerthead"></div><div id="alertlines" class="lines" tabindex="0"></div></section>
 <div id="legend" aria-label="Satellite systems. Tap to mute."></div>
 <div id="controls">
@@ -283,14 +286,14 @@ const audio = {
 
 /* ---------- state ---------- */
 const $ = id => document.getElementById(id);
-const st = { on: false, demo: false, mode: "sweep", sats: [], heading: 0, shown: 0, sel: null, muted: new Set(), angle: 0, view: "map", heard: false, fresh: false, silent: false, startedAt: 0, note: null };
+const st = { on: false, demo: false, mode: "sweep", sats: [], heading: 0, shown: 0, sel: null, muted: new Set(), angle: 0, view: "map", heard: false, fresh: false, silent: false, rec: false, pic: null, startedAt: 0, note: null };
 const native = window.Native || null;
 const panOf = s => clamp(Math.sin((s.az - st.shown) * rad) * Math.cos(s.el * rad), -1, 1);
 const audible = () => st.sats.filter(s => s.placed && s.cn > 0 && !st.muted.has(sysOf(s)));
 const selected = () => st.sats.find(s => s.key === st.sel);
 
 function refreshSound() {
-  if (!st.on) return;
+  if (!st.on || st.rec) return;
   const sel = selected();
   if (sel) audio.hold(sel.cn > 0 ? [sel] : [], true);
   else if (st.mode === "chorus") audio.hold(audible().sort((a, b) => b.cn - a.cn).slice(0, 10));
@@ -314,14 +317,14 @@ window.onMsg = m => {
   note({ key, c, id: m.id, slot: key + "/" + m.type + "/" + m.sub + "/" + m.msg, utc: t?.utc, text: t?.text || "Message received, but this kind isn't translated yet.", raw: m.data });
   if (key === st.sel) audio.warble(key, m.data.length === 80 && c !== 7 ? words30(raw) : raw, { 1: 6, 4: 6, 5: 6, 7: 12 }[c] || 2);
 };
-window.onAttach = () => { if (!st.on || st.demo) { if (st.demo) stop(); start(false); } };   // reopened while the service was still watching
+window.onAttach = () => { const rec = JSON.parse(native.pictures()).some(p => p.live); if (!st.on || st.demo) { if (st.demo) stop(); start(false, rec); } };   // reopened while the service was still watching
 window.onDetach = () => { if (st.on && !st.demo) { st.note = null; stop(); } };
 window.onSilent = v => { st.silent = v; paint(); };
 window.onAlert = () => { if (st.view === "alerts") paintAlerts(); else { st.fresh = true; paintTabs(); } };
 window.onHeading = d => { st.heading = d; };
 window.onState = k => {          // "searching" | "denied" | "off" | "paused"
   if (k === "paused") return audio.off();
-  if (k === "resumed") { if (st.on) { audio.on(); refreshSound(); } return; }
+  if (k === "resumed") { if (st.on && !st.rec) { audio.on(); refreshSound(); } return; }
   st.note = k;
   if (k === "denied" || k === "off" || k === "stopped") stop();
   paint();
@@ -368,8 +371,8 @@ function paintLog(force) {
 }
 window.showView = v => {
   st.view = v; if (v === "alerts") st.fresh = false;
-  document.body.className = v;
-  paintTabs(); layout(); paint(); paintLog(true); if (v === "alerts") paintAlerts();
+  document.body.className = v + (v === "map" ? "" : " sub");
+  paintTabs(); layout(); paint(); paintLog(true); if (v === "alerts") paintAlerts(); if (v === "picture") paintPicture();
 };
 const paintTabs = () => { for (const b of $("views").children) { b.setAttribute("aria-pressed", b.dataset.view === st.view); if (b.dataset.view === "alerts") b.textContent = st.fresh ? "Alerts •" : "Alerts"; } };
 $("views").onclick = e => { if (e.target.dataset.view) showView(e.target.dataset.view); };
@@ -405,16 +408,18 @@ $("log").onclick = async e => {
 };
 
 /* ---------- start and stop ---------- */
-function start(demo) {
+function start(demo, rec) {
+  st.rec = !!rec;
   st.on = true; st.demo = demo; st.sats = []; st.sel = null; st.startedAt = performance.now(); st.note = "searching"; st.heard = false;
   log.length = 0; lastText.clear(); seenAt.clear(); logDirty = true;
-  audio.on();
-  if (demo) { if (native) native.stop(); demoSky.run(); } else native.start();
+  if (rec) audio.off(); else audio.on();                // a recording is silent, so it can run overnight
+  if (demo) { if (native) native.stop(); demoSky.run(); } else if (rec) native.record(); else native.start();
   paint();
 }
 function stop() {
-  st.on = false; st.sats = []; st.sel = null; demoSky.halt(); audio.off(); draw();
+  const rec = st.rec; st.on = st.rec = false; st.sats = []; st.sel = null; demoSky.halt(); audio.off(); draw();
   if (native) native.stop();
+  if (rec) setTimeout(() => { st.pic = null; paintPicture(); }, 600);
   paint();
 }
 $("go").onclick = () => { if (st.on) { st.note = null; stop(); } else start(!native); };
@@ -442,7 +447,7 @@ let legendHTML = "", infoHTML = "", bannerHTML = "";
 function paint() {
   const seen = st.sats.filter(s => s.cn > 0);
   $("count").textContent = seen.length ? `${seen.length} heard, ${seen.filter(s => s.fix).length} fixing your position` : "";
-  $("go").textContent = st.on ? "Stop" : native ? "Start listening" : "Start simulation";
+  $("go").textContent = st.rec ? "Finish picture" : st.on ? "Stop" : native ? "Start listening" : "Start simulation";
 
   let b = "";
   const waited = st.on && performance.now() - st.startedAt > 20000;
@@ -522,7 +527,7 @@ function draw() {
     g.fillText(c, m + (R + 11) * Math.sin(t), m - (R + 11) * Math.cos(t));
   });
   const sel = selected();
-  if (st.on && st.mode === "sweep" && !sel && st.sats.length) {
+  if (st.on && !st.rec && st.mode === "sweep" && !sel && st.sats.length) {
     const t = (st.angle - st.shown) * rad; g.strokeStyle = ink.ink; g.lineWidth = 2;
     g.beginPath(); g.moveTo(m, m); g.lineTo(m + R * Math.sin(t), m - R * Math.cos(t)); g.stroke();
   }
@@ -554,7 +559,7 @@ function tick(t) {
   const turn = ((st.heading - st.shown + 540) % 360) - 180, moved = Math.abs(turn) > .3;
   if (moved) st.shown = (st.shown + turn * Math.min(1, dt * 6) + 360) % 360;
   if (st.on) {
-    if (st.mode === "sweep" && !selected()) {
+    if (st.rec) { /* silent */ } else if (st.mode === "sweep" && !selected()) {
       const a = st.angle, b = a + dt * 40;
       for (const s of audible()) if (((s.az - a) % 360 + 360) % 360 < b - a) { audio.ping(s, panOf(s)); flash.set(s.key, t); }
       st.angle = b % 360;
@@ -563,6 +568,77 @@ function tick(t) {
   if (st.on || moved) draw();
   requestAnimationFrame(tick);
 }
+
+/* ---------- sky picture: which directions are blocked, from a night of signal strengths ----------
+   A clear satellite is about as strong as the best ones in its system; walls make it weak or silent.
+   Each reading colours a small patch of sky, and hundreds of passes overlap into a skyline. */
+const PW = 180, PH = 45;                              // 2 degree cells: compass across, height up
+function skyPicture(csv) {
+  const rows = csv.trim().split("\n").slice(1).map(l => l.split(",").map(Number)).filter(r => r.length === 6), best = {}, heard = new Set();
+  for (const [, c, id, , , cn] of rows) if (cn > 0) { (best[c] ||= []).push(cn); heard.add(c + "-" + id); }
+  for (const c in best) { const a = best[c].sort((x, y) => x - y); best[c] = a.length < 40 ? 0 : Math.max(36, a[Math.floor(a.length * .85)]); }   // the floor keeps an indoor night from looking open
+  const n = new Float32Array(PW * PH), d = new Float32Array(PW * PH), sum = new Float32Array(PW * PH), cnt = new Float32Array(PW * PH);
+  for (const [, c, id, az, el, cn] of rows) {
+    if (!best[c] || !heard.has(c + "-" + id) || el < 2) continue;      // a satellite never heard may be switched off, not blocked
+    const open = clamp((cn - (best[c] - 16)) / 11, 0, 1), i = Math.min(PH - 1, el >> 1) * PW + (az >> 1) % PW;
+    sum[i] += open; cnt[i]++;
+  }
+  const R2 = 2 * 4 * 4;                               // each patch is about 4 degrees wide
+  for (let j = 0; j < PH; j++) for (let i = 0; i < PW; i++) {
+    const k = j * PW + i; if (!cnt[k]) continue;
+    const weight = Math.min(cnt[k], 12), e1 = j * 2 + 1;               // stop slow or still satellites from dominating
+    for (let y = Math.max(0, j - 6); y <= Math.min(PH - 1, j + 6); y++) {
+      const e2 = y * 2 + 1, cosine = Math.cos((e1 + e2) / 2 * rad), span = Math.min(PW / 2, Math.ceil(6 / Math.max(.07, cosine)));
+      for (let x = -span; x < span; x++) {
+        const da = x * 2 * cosine, q = da * da + (e2 - e1) ** 2; if (q > 144) continue;
+        const w = weight * Math.exp(-q / R2), m = y * PW + (i + x + PW) % PW; n[m] += w * sum[k] / cnt[k]; d[m] += w;
+      }
+    }
+  }
+  let area = 0, seen = 0; const open = new Float32Array(PW * PH);
+  for (let k = 0; k < PW * PH; k++) { const a = Math.cos(((k / PW | 0) * 2 + 1) * rad); area += a; if (d[k] > 1.5) { seen += a; open[k] = n[k] / d[k]; } else open[k] = -1; }
+  return { open, cover: seen / area, minutes: rows.length ? Math.round(rows[rows.length - 1][0] / 60) : 0 };
+}
+function drawPicture(p) {
+  const c = $("pic"), w = 1080, h = 440, x = c.getContext("2d"); c.width = w; c.height = h;
+  const small = document.createElement("canvas"); small.width = PW; small.height = PH;
+  const s = small.getContext("2d"), im = s.createImageData(PW, PH), stops = [[11, 23, 39], [36, 64, 95], [127, 169, 201], [233, 241, 245]];
+  for (let j = 0; j < PH; j++) for (let i = 0; i < PW; i++) {
+    const v = p.open[(PH - 1 - j) * PW + i], o = (j * PW + i) * 4; let col = [201, 138, 60];
+    if (v >= 0) { const t = clamp(v, 0, .999) * 3, a = Math.floor(t); col = stops[a].map((z, q) => z + (stops[a + 1][q] - z) * (t - a)); }
+    im.data.set([...col, 255], o);
+  }
+  s.putImageData(im, 0, 0);
+  x.fillStyle = "#0b1727"; x.fillRect(0, 0, w, h); x.imageSmoothingQuality = "high"; x.drawImage(small, 0, 0, w, h - 50);
+  x.fillStyle = "#e2ecf2"; x.font = "26px B612, sans-serif"; x.textBaseline = "middle";
+  ["North", "East", "South", "West", "North"].forEach((t, i) => { x.textAlign = i === 0 ? "left" : i === 4 ? "right" : "center"; x.fillText(t, i === 0 ? 10 : i === 4 ? w - 10 : i * w / 4, h - 24); });
+}
+let demoNight = null;
+const picturesNow = () => native ? JSON.parse(native.pictures()) : demoNight ? [{ at: 1, live: false }] : [];
+const pictureCsv = at => native ? native.pictureData(String(at)) : demoNight;
+function paintPicture() {
+  if (st.view !== "picture") return;
+  const list = picturesNow(), cur = list.find(p => p.at === st.pic) || list[0]; st.pic = cur ? cur.at : null;
+  $("pichead").innerHTML = (st.rec ? "Recording, with the sound off. Leave the phone plugged in and don't move it. The screen can switch off. Press Finish picture in the morning." : "Leave your phone still for a night and the satellites passing over draw what's around it. Put it flat, screen up, plugged in and dry, with some open sky.")
+    + (st.rec ? "" : `<br><button data-act="rec">${native ? "Record tonight" : "Show a simulated night"}</button>`);
+  const p = cur && skyPicture(pictureCsv(cur.at)); $("pic").style.display = p ? "" : "none";
+  if (p) drawPicture(p);
+  $("picinfo").innerHTML = p ? `${native ? "" : "Simulated, with invented buildings. "}${Math.floor(p.minutes / 60)} h ${p.minutes % 60} min recorded, ${Math.round(p.cover * 100)}% of the sky covered. Dark is blocked, light is open sky, amber means no satellite passed there.<br><button data-act="save">Save picture</button>${cur.live || !native ? "" : '<button data-act="del">Delete</button>'}` : "";
+  $("piclist").innerHTML = list.length > 1 ? list.slice(0, 12).map(q => `<button data-at="${q.at}" aria-pressed="${q.at === st.pic}">${new Date(q.at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}, ${localTime(new Date(q.at)).slice(0, 5)}</button>`).join("") : "";
+}
+setInterval(() => { if (st.rec) paintPicture(); }, 60000);
+let delArmed = 0;
+$("picture").onclick = e => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.at) { st.pic = +b.dataset.at; return paintPicture(); }
+  const a = b.dataset.act;
+  if (a === "rec") { if (native) { if (st.on) { demoSky.halt(); audio.off(); } start(false, true); st.pic = null; setTimeout(paintPicture, 1500); } else { demoNight = demoSky.night(); st.pic = null; } paintPicture(); }
+  if (a === "save") {
+    if (native) b.textContent = native.savePicture($("pic").toDataURL("image/png")) ? "Saved in Download/Sky Tones" : "Couldn't save. Take a screenshot instead";
+    else b.textContent = "Saving works in the app";
+  }
+  if (a === "del") { if (Date.now() - delArmed > 4000) { delArmed = Date.now(); b.textContent = "Tap again to delete"; return; } delArmed = 0; native.deletePicture(String(st.pic)); st.pic = null; paintPicture(); }
+};
 
 /* ---------- simulated sky: simple circular orbits seen from central India ---------- */
 const demoSky = {
@@ -592,6 +668,20 @@ const demoSky = {
     return { demo: true, drift, sats };
   },
   // Builds real-format messages so the same decoder is exercised: GPS subframes 1-5 and NavIC subframes 1-2.
+  // A made-up night among made-up buildings, with the faults real phones have: leaks, reflections and dropouts.
+  skyline: az => { let h = 9; for (const [a, w, t] of [[20, 16, 34], [52, 10, 22], [78, 26, 52], [120, 14, 18], [165, 20, 40], [196, 12, 58], [250, 34, 26], [300, 18, 46], [335, 10, 20]]) if (Math.abs(az - a) < w / 2) h = t; return h; },
+  night(hours = 8) {
+    this.orbits ||= this.build(); let seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647, bad = {}, out = ["seconds,system,id,compass,height,strength"];
+    for (let t = 0; t <= hours * 3600; t += 30) this.orbits.forEach((o, i) => {
+      const p = this.at(o, t); if (p.el < 0) return;
+      const k = i + "-" + Math.floor(t / 900); bad[k] ??= rnd();
+      const clear = p.el > this.skyline(p.az), wrong = bad[k] < .2;
+      let cn = 30 + 13 * Math.sin(p.el * rad) + (rnd() - .5) * 6;
+      if (clear === wrong) cn = rnd() < .5 ? 0 : 14 + rnd() * 12;
+      out.push([t, o.c || 2, o.id, Math.round(p.az), Math.round(p.el), Math.round(cn)].join());
+    });
+    return out.join("\n");
+  },
   packet(o, t) {
     const now = Date.now() / 1000 - 315964800 + leap, tow = now % WEEK, week = Math.floor(now / WEEK), n = o.c === 7 ? 292 : 300, b = Array(n).fill("0");
     const put = (i, len, v) => { v = Math.round(v); if (v < 0) v += 2 ** len; [...v.toString(2).padStart(len, "0").slice(-len)].forEach((x, k) => b[i + k] = x); };
